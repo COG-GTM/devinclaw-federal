@@ -150,7 +150,7 @@ class AuditWriter:
                 reverse=True,
             )
 
-        wanted = offset + limit
+        wanted = offset + limit if offset >= 0 and limit >= 0 else float("inf")
         for log_path in log_files:
             if len(entries) >= wanted:
                 break

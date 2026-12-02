@@ -55,3 +55,11 @@ def test_newest_file_first_and_file_order_kept(tmp_path):
     ids = [e["id"] for e in writer.read_entries(limit=52)]
     assert ids[:50] == [f"2026-11-22-{i}" for i in range(50)]
     assert ids[50:] == ["2026-11-21-0", "2026-11-21-1"]
+
+
+@pytest.mark.parametrize("limit,offset", [(10, -5), (-3, 0), (5, -200), (-10, 20)])
+def test_negative_bounds_match_full_scan(tmp_path, limit, offset):
+    _write_logs(tmp_path)
+    writer = AuditWriter(audit_dir=str(tmp_path))
+    expected = _read_all(writer)[offset : offset + limit]
+    assert writer.read_entries(limit=limit, offset=offset) == expected
