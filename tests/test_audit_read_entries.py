@@ -63,3 +63,21 @@ def test_negative_bounds_match_full_scan(tmp_path, limit, offset):
     writer = AuditWriter(audit_dir=str(tmp_path))
     expected = _read_all(writer)[offset : offset + limit]
     assert writer.read_entries(limit=limit, offset=offset) == expected
+
+
+def test_older_logs_not_opened_once_page_filled(tmp_path, monkeypatch):
+    import builtins
+
+    import src.core.audit_writer as audit_writer
+
+    _write_logs(tmp_path)
+    writer = AuditWriter(audit_dir=str(tmp_path))
+    opened = []
+
+    def tracking_open(path, *args, **kwargs):
+        opened.append(str(path))
+        return builtins.open(path, *args, **kwargs)
+
+    monkeypatch.setattr(audit_writer, "open", tracking_open, raising=False)
+    writer.read_entries(limit=10)
+    assert [p for p in opened if p.endswith(".jsonl")] == [str(tmp_path / "logs" / "audit-2026-11-22.jsonl")]
