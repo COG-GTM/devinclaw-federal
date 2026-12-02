@@ -150,11 +150,16 @@ class AuditWriter:
                 reverse=True,
             )
 
+        wanted = offset + limit
         for log_path in log_files:
+            if len(entries) >= wanted:
+                break
             if not os.path.exists(log_path):
                 continue
             with open(log_path) as f:
                 for line in f:
+                    if len(entries) >= wanted:
+                        break
                     line = line.strip()
                     if not line:
                         continue
