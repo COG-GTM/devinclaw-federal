@@ -128,7 +128,8 @@ Requires Docker with the Compose v2 plugin. Ports 3000, 8420, 5432 and 6379 must
 docker run --rm -v "$PWD/dashboard":/app -w /app node:20-alpine sh -c \
   'npm install --package-lock-only --no-audit --no-fund && chown "$(stat -c %u:%g .)" package-lock.json'
 
-docker compose up -d   # Compose v1: docker-compose up -d
+export JWT_SECRET_KEY="$(openssl rand -hex 32)"   # don't run with the public default key
+docker compose up -d --wait   # waits for health checks; Compose v1: docker-compose up -d
 ```
 
 The stack starts four services:
@@ -139,7 +140,9 @@ The stack starts four services:
 
 Check it with `curl http://localhost:8420/health` (API) and `curl -I http://localhost:3000/` (dashboard). Stop it with `docker compose down` (v1: `docker-compose down`).
 
-Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; `DEVIN_API_KEY` is only needed for calls to the Devin API. Without `JWT_SECRET_KEY` the API signs tokens with the public default `change-me-in-production`, so set your own (for example `export JWT_SECRET_KEY="$(openssl rand -hex 32)"`) before starting anything other than a throwaway local run. It sets `DATABASE_URL` and `REDIS_URL` itself.
+Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; `DEVIN_API_KEY` is only needed for calls to the Devin API. Without `JWT_SECRET_KEY` the API signs tokens with the public default `change-me-in-production`, which is why the block above sets one. Compose sets `DATABASE_URL` and `REDIS_URL` itself.
+
+The stock `docker-compose.yml` publishes the API, PostgreSQL (fixed password `devinclaw`) and Redis (no password) on all host interfaces, so run it only on a machine whose ports 8420, 5432 and 6379 aren't reachable from untrusted networks.
 
 ### Option 2: Local development
 
@@ -147,7 +150,7 @@ Requires Python 3.12+ (with `venv`; on Debian/Ubuntu `sudo apt install python3-v
 
 **Environment Variables** (optional for local dev; export them in the shell that runs `make dev`, before starting it). `DATABASE_URL` and `REDIS_URL` show the built-in defaults from `src/config.py`; `DEVIN_API_KEY` defaults to empty and `JWT_SECRET_KEY` to the public `change-me-in-production`, so set your own signing key:
 ```bash
-export DEVIN_API_KEY=your-devin-api-key           # From app.devin.ai
+# export DEVIN_API_KEY=your-devin-api-key         # only to call the Devin API; from app.devin.ai
 export JWT_SECRET_KEY="$(openssl rand -hex 32)"   # JWT signing secret
 export DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
 export REDIS_URL=redis://localhost:6379/0
