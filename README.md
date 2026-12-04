@@ -128,9 +128,9 @@ Requires Docker with the Compose v2 plugin. Ports 3000, 8420, 5432 and 6379 must
 docker run --rm -v "$PWD/dashboard":/app -w /app node:20-alpine sh -c \
   'npm install --package-lock-only --no-audit --no-fund && chown "$(stat -c %u:%g .)" package-lock.json'
 
-# Keep a signing key in .env (gitignored) so reruns reuse it; nothing starts if openssl fails.
+# Keep a signing key in .env (gitignored, mode 600) so reruns reuse it; nothing starts if openssl fails.
 # --wait returns once health checks pass; Compose v1: docker-compose up -d
-grep -qs '^JWT_SECRET_KEY=.' .env || { key="$(openssl rand -hex 32)" && echo "JWT_SECRET_KEY=$key" >> .env; } &&
+grep -qs '^JWT_SECRET_KEY=.' .env || { key="$(openssl rand -hex 32)" && printf '\nJWT_SECRET_KEY=%s\n' "$key" >> .env && chmod 600 .env; } &&
   docker compose up -d --wait
 ```
 
@@ -492,7 +492,8 @@ ruff check src/
 # Build Docker images (needs dashboard/package-lock.json, see Quick Start, Option 1)
 make build
 
-# Deploy with Docker Compose (calls the v1 docker-compose binary;
+# Deploy with Docker Compose (needs JWT_SECRET_KEY in .env, see Quick Start, Option 1;
+# calls the v1 docker-compose binary;
 # with only the Compose v2 plugin, run docker compose up -d instead)
 make deploy
 ```
