@@ -120,7 +120,7 @@ cd devinclaw-federal
 
 ### Option 1: Docker Compose (recommended)
 
-Requires Docker with the Compose v2 plugin. Ports 3000, 8420, 5432 and 6379 must be free on the host.
+Requires Docker with the Compose v2 plugin and `openssl`. Ports 3000, 8420, 5432 and 6379 must be free on the host.
 
 `dashboard/` has no committed `package-lock.json`, and the dashboard image runs `npm ci`, which needs one. Generate it first (in a Node container, so the host needs no Node):
 
@@ -128,9 +128,11 @@ Requires Docker with the Compose v2 plugin. Ports 3000, 8420, 5432 and 6379 must
 docker run --rm -v "$PWD/dashboard":/app -w /app node:20-alpine sh -c \
   'npm install --package-lock-only --no-audit --no-fund && chown "$(stat -c %u:%g .)" package-lock.json'
 
-# Keep a signing key in .env (gitignored, mode 600) so reruns reuse it; nothing starts if openssl fails.
+# Keep a signing key in .env (gitignored, locked to mode 600 before the key is written) so
+# reruns reuse it; nothing starts if openssl fails.
 # --wait returns once health checks pass; Compose v1: docker-compose up -d
-grep -qs '^JWT_SECRET_KEY=.' .env || { key="$(openssl rand -hex 32)" && printf '\nJWT_SECRET_KEY=%s\n' "$key" >> .env && chmod 600 .env; } &&
+touch .env && chmod 600 .env &&
+  { grep -qs '^JWT_SECRET_KEY=.' .env || { key="$(openssl rand -hex 32)" && printf '\nJWT_SECRET_KEY=%s\n' "$key" >> .env; }; } &&
   docker compose up -d --wait
 ```
 
@@ -148,12 +150,12 @@ The stock `docker-compose.yml` publishes the API, PostgreSQL (fixed password `de
 
 ### Option 2: Local development
 
-Requires Python 3.12+ (with `venv`; on Debian/Ubuntu `sudo apt install python3-venv`), Node.js 20+ and `make`. PostgreSQL and Redis are not needed to start the API and dashboard locally.
+Requires Python 3.12+ (with `venv`; on Debian/Ubuntu `sudo apt install python3-venv`), Node.js 20+, `make` and `openssl`. PostgreSQL and Redis are not needed to start the API and dashboard locally.
 
 **Environment Variables** (optional for local dev; export them in the shell that runs `make dev`, before starting it). `DATABASE_URL` and `REDIS_URL` show the built-in defaults from `src/config.py`; `DEVIN_API_KEY` defaults to empty and `JWT_SECRET_KEY` to the public `change-me-in-production`, so set your own signing key:
 ```bash
 # export DEVIN_API_KEY=your-devin-api-key         # only to call the Devin API; from app.devin.ai
-export JWT_SECRET_KEY="$(openssl rand -hex 32)"   # JWT signing secret
+key="$(openssl rand -hex 32)" && export JWT_SECRET_KEY="$key"   # JWT signing secret; unchanged if openssl fails
 export DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
 export REDIS_URL=redis://localhost:6379/0
 ```
