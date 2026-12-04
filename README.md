@@ -114,31 +114,63 @@ DevinClaw Federal is a self-contained platform with four services orchestrated v
 ## Quick Start
 
 ```bash
-git clone <this-repo>
+git clone https://github.com/COG-GTM/devinclaw-federal.git
 cd devinclaw-federal
-
-# Option 1: Docker Compose (recommended)
-docker-compose up -d
-
-# Option 2: Local development
-make dev
 ```
 
-The system starts four services:
-- **Dashboard**: http://localhost:3000 — Next.js frontend with terminal
+### Option 1: Docker Compose (recommended)
+
+Requires Docker with the Compose v2 plugin and `openssl`. Ports 3000, 8420, 5432 and 6379 must be free on the host.
+
+`dashboard/` has no committed `package-lock.json`, and the dashboard image runs `npm ci`, which needs one. Generate it first (in a Node container, so the host needs no Node):
+
+```bash
+docker run --rm -v "$PWD/dashboard":/app -w /app node:20-alpine sh -c \
+  'npm install --package-lock-only --no-audit --no-fund && chown "$(stat -c %u:%g .)" package-lock.json'
+
+# Keep a signing key in .env (gitignored, locked to mode 600 before the key is written) so
+# reruns reuse it; nothing starts if openssl fails.
+# --wait returns once health checks pass; Compose v1: docker-compose up -d
+touch .env && chmod 600 .env &&
+  { grep -qs '^JWT_SECRET_KEY=.' .env || { key="$(openssl rand -hex 32)" && printf '\nJWT_SECRET_KEY=%s\n' "$key" >> .env; }; } &&
+  docker compose up -d --wait
+```
+
+The stack starts four services:
+- **Dashboard**: http://localhost:3000 — Next.js static export served by nginx
 - **API**: http://localhost:8420 — FastAPI backend with Swagger docs at /docs
 - **PostgreSQL**: localhost:5432 — persistent storage
 - **Redis**: localhost:6379 — job scheduling and caching
 
-**Prerequisites:** Docker + Docker Compose, or Python 3.12+ and Node.js 20+ for local dev.
+Check it with `curl http://localhost:8420/health` (API) and `curl -I http://localhost:3000/` (dashboard). Stop it with `docker compose down` (v1: `docker-compose down`).
 
-**Environment Variables:**
+Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; `DEVIN_API_KEY` is only needed for calls to the Devin API. Without `JWT_SECRET_KEY` the API signs tokens with the public default `change-me-in-production`, which is why the block above writes one to `.env` (if `JWT_SECRET_KEY` is also exported in your shell, that value wins). Compose sets `DATABASE_URL` and `REDIS_URL` itself.
+
+The stock `docker-compose.yml` publishes the API, PostgreSQL (fixed password `devinclaw`) and Redis (no password) on all host interfaces, so run it only on a machine whose ports 3000, 8420, 5432 and 6379 aren't reachable from untrusted networks. The dashboard on port 3000 also proxies the API through nginx, so it counts too.
+
+### Option 2: Local development
+
+Requires Python 3.12+ (with `venv`; on Debian/Ubuntu `sudo apt install python3-venv`), Node.js 20+, `make` and `openssl`. PostgreSQL and Redis are not needed to start the API and dashboard locally.
+
+**Environment Variables** (optional for local dev; export them in the shell that runs `make dev`, before starting it). `DATABASE_URL` and `REDIS_URL` show the built-in defaults from `src/config.py`; `DEVIN_API_KEY` defaults to empty and `JWT_SECRET_KEY` to the public `change-me-in-production`, so set your own signing key:
 ```bash
-DEVIN_API_KEY=your-devin-api-key    # From app.devin.ai
-JWT_SECRET_KEY=change-in-production  # JWT signing secret
-DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
-REDIS_URL=redis://localhost:6379/0
+# export DEVIN_API_KEY=your-devin-api-key         # only to call the Devin API; from app.devin.ai
+key="$(openssl rand -hex 32)" && export JWT_SECRET_KEY="$key"   # JWT signing secret; unchanged if openssl fails
+export DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
+export REDIS_URL=redis://localhost:6379/0
 ```
+
+```bash
+python3 -m venv .venv   # python3 must be 3.12+; otherwise use python3.12 -m venv .venv
+echo '*' > .venv/.gitignore   # keep the venv out of git (.gitignore doesn't list it)
+source .venv/bin/activate
+pip install -e ".[dev]"
+(cd dashboard && npm install)
+
+make dev
+```
+
+This runs the API on http://localhost:8420 (Swagger at /docs) and the Next.js dev server on http://localhost:3000.
 
 ---
 
@@ -440,8 +472,9 @@ devinclaw-federal/
 ## Development
 
 ```bash
-# Install dependencies
+# Install dependencies (inside the virtualenv from Quick Start, Option 2)
 pip install -e ".[dev]"
+(cd dashboard && npm install)
 
 # Run API server
 make dev-api
@@ -452,18 +485,22 @@ make dev-dashboard
 # Run both
 make dev
 
-# Run tests
-make test
+# Validate skills, playbooks and repo structure
+bash scripts/smoke_test.sh
 
 # Lint
-make lint
+ruff check src/
 
-# Build Docker images
+# Build Docker images (needs dashboard/package-lock.json, see Quick Start, Option 1)
 make build
 
-# Deploy with Docker Compose
+# Deploy with Docker Compose (needs JWT_SECRET_KEY in .env, see Quick Start, Option 1;
+# calls the v1 docker-compose binary;
+# with only the Compose v2 plugin, run docker compose up -d instead)
 make deploy
 ```
+
+`make test` and `make lint` point at a `tests/` directory that does not exist yet, so both fail as written; use the smoke test and `ruff check src/` above until it does.
 
 ---
 
@@ -474,7 +511,7 @@ make deploy
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Full system architecture with data flow diagrams |
 | [docs/SDLC-MAPPING.md](docs/SDLC-MAPPING.md) | Where each tool fits in the development lifecycle |
 | [docs/USE-CASES.md](docs/USE-CASES.md) | Federal enterprise scenarios mapped to skills and Devin capabilities |
-| [docs/QUICK-START.md](docs/QUICK-START.md) | 5-minute setup guide |
+| [docs/QUICK-START.md](docs/QUICK-START.md) | Setup guide for the older OpenClaw-based DevinClaw; for this repo use [Quick Start](#quick-start) above |
 | [docs/MCP-GUIDE.md](docs/MCP-GUIDE.md) | How MCP servers connect the layers |
 | [docs/SELF-EVOLVING.md](docs/SELF-EVOLVING.md) | How the system gets smarter over time |
 | [docs/FAQ.md](docs/FAQ.md) | Common questions and answers |
