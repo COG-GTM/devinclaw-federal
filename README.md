@@ -128,8 +128,10 @@ Requires Docker with the Compose v2 plugin. Ports 3000, 8420, 5432 and 6379 must
 docker run --rm -v "$PWD/dashboard":/app -w /app node:20-alpine sh -c \
   'npm install --package-lock-only --no-audit --no-fund && chown "$(stat -c %u:%g .)" package-lock.json'
 
-export JWT_SECRET_KEY="$(openssl rand -hex 32)"   # don't run with the public default key
-docker compose up -d --wait   # waits for health checks; Compose v1: docker-compose up -d
+# Keep a signing key in .env (gitignored) so reruns reuse it; nothing starts if openssl fails.
+# --wait returns once health checks pass; Compose v1: docker-compose up -d
+grep -qs '^JWT_SECRET_KEY=.' .env || { key="$(openssl rand -hex 32)" && echo "JWT_SECRET_KEY=$key" >> .env; } &&
+  docker compose up -d --wait
 ```
 
 The stack starts four services:
@@ -140,9 +142,9 @@ The stack starts four services:
 
 Check it with `curl http://localhost:8420/health` (API) and `curl -I http://localhost:3000/` (dashboard). Stop it with `docker compose down` (v1: `docker-compose down`).
 
-Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; `DEVIN_API_KEY` is only needed for calls to the Devin API. Without `JWT_SECRET_KEY` the API signs tokens with the public default `change-me-in-production`, which is why the block above sets one. Compose sets `DATABASE_URL` and `REDIS_URL` itself.
+Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; `DEVIN_API_KEY` is only needed for calls to the Devin API. Without `JWT_SECRET_KEY` the API signs tokens with the public default `change-me-in-production`, which is why the block above writes one to `.env` (if `JWT_SECRET_KEY` is also exported in your shell, that value wins). Compose sets `DATABASE_URL` and `REDIS_URL` itself.
 
-The stock `docker-compose.yml` publishes the API, PostgreSQL (fixed password `devinclaw`) and Redis (no password) on all host interfaces, so run it only on a machine whose ports 8420, 5432 and 6379 aren't reachable from untrusted networks.
+The stock `docker-compose.yml` publishes the API, PostgreSQL (fixed password `devinclaw`) and Redis (no password) on all host interfaces, so run it only on a machine whose ports 3000, 8420, 5432 and 6379 aren't reachable from untrusted networks. The dashboard on port 3000 also proxies the API through nginx, so it counts too.
 
 ### Option 2: Local development
 
@@ -157,7 +159,7 @@ export REDIS_URL=redis://localhost:6379/0
 ```
 
 ```bash
-python3 -m venv .venv
+python3 -m venv .venv   # python3 must be 3.12+; otherwise use python3.12 -m venv .venv
 echo '*' > .venv/.gitignore   # keep the venv out of git (.gitignore doesn't list it)
 source .venv/bin/activate
 pip install -e ".[dev]"
