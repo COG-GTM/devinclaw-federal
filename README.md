@@ -125,8 +125,8 @@ Requires Docker with the Compose v2 plugin. Ports 3000, 8420, 5432 and 6379 must
 `dashboard/` has no committed `package-lock.json`, and the dashboard image runs `npm ci`, which needs one. Generate it first (in a Node container, so the host needs no Node):
 
 ```bash
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/dashboard":/app -w /app \
-  node:20-alpine npm install --package-lock-only --no-audit --no-fund
+docker run --rm -v "$PWD/dashboard":/app -w /app node:20-alpine sh -c \
+  'npm install --package-lock-only --no-audit --no-fund && chown "$(stat -c %u:%g .)" package-lock.json'
 
 docker compose up -d   # Compose v1: docker-compose up -d
 ```
@@ -137,9 +137,9 @@ The stack starts four services:
 - **PostgreSQL**: localhost:5432 — persistent storage
 - **Redis**: localhost:6379 — job scheduling and caching
 
-Check it with `curl http://localhost:8420/health`. Stop it with `docker compose down`.
+Check it with `curl http://localhost:8420/health` (API) and `curl -I http://localhost:3000/` (dashboard). Stop it with `docker compose down`.
 
-Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; all three are optional for a local run (`DEVIN_API_KEY` is only needed for calls to the Devin API). It sets `DATABASE_URL` and `REDIS_URL` itself.
+Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; `DEVIN_API_KEY` is only needed for calls to the Devin API. Without `JWT_SECRET_KEY` the API signs tokens with the public default `change-me-in-production`, so set your own (for example `export JWT_SECRET_KEY="$(openssl rand -hex 32)"`) before starting anything other than a throwaway local run. It sets `DATABASE_URL` and `REDIS_URL` itself.
 
 ### Option 2: Local development
 
@@ -156,12 +156,12 @@ make dev
 
 This runs the API on http://localhost:8420 (Swagger at /docs) and the Next.js dev server on http://localhost:3000.
 
-**Environment Variables** (all optional for local dev; the values below are the built-in defaults from `src/config.py`, except `DEVIN_API_KEY`, which defaults to empty):
+**Environment Variables** (optional for local dev; export them in the shell that runs `make dev`). `DATABASE_URL` and `REDIS_URL` show the built-in defaults from `src/config.py`; `DEVIN_API_KEY` defaults to empty and `JWT_SECRET_KEY` to the public `change-me-in-production`, so set your own signing key:
 ```bash
-DEVIN_API_KEY=your-devin-api-key    # From app.devin.ai
-JWT_SECRET_KEY=change-me-in-production  # JWT signing secret
-DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
-REDIS_URL=redis://localhost:6379/0
+export DEVIN_API_KEY=your-devin-api-key           # From app.devin.ai
+export JWT_SECRET_KEY="$(openssl rand -hex 32)"   # JWT signing secret
+export DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
+export REDIS_URL=redis://localhost:6379/0
 ```
 
 ---
@@ -486,7 +486,8 @@ ruff check src/
 # Build Docker images (needs dashboard/package-lock.json, see Quick Start, Option 1)
 make build
 
-# Deploy with Docker Compose (runs docker-compose up -d)
+# Deploy with Docker Compose (calls the v1 docker-compose binary;
+# with only the Compose v2 plugin, run docker compose up -d instead)
 make deploy
 ```
 
@@ -501,7 +502,7 @@ make deploy
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Full system architecture with data flow diagrams |
 | [docs/SDLC-MAPPING.md](docs/SDLC-MAPPING.md) | Where each tool fits in the development lifecycle |
 | [docs/USE-CASES.md](docs/USE-CASES.md) | Federal enterprise scenarios mapped to skills and Devin capabilities |
-| [docs/QUICK-START.md](docs/QUICK-START.md) | 5-minute setup guide |
+| [docs/QUICK-START.md](docs/QUICK-START.md) | Setup guide for the older OpenClaw-based DevinClaw; for this repo use [Quick Start](#quick-start) above |
 | [docs/MCP-GUIDE.md](docs/MCP-GUIDE.md) | How MCP servers connect the layers |
 | [docs/SELF-EVOLVING.md](docs/SELF-EVOLVING.md) | How the system gets smarter over time |
 | [docs/FAQ.md](docs/FAQ.md) | Common questions and answers |
