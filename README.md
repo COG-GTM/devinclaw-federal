@@ -114,28 +114,52 @@ DevinClaw Federal is a self-contained platform with four services orchestrated v
 ## Quick Start
 
 ```bash
-git clone <this-repo>
+git clone https://github.com/COG-GTM/devinclaw-federal.git
 cd devinclaw-federal
-
-# Option 1: Docker Compose (recommended)
-docker-compose up -d
-
-# Option 2: Local development
-make dev
 ```
 
-The system starts four services:
-- **Dashboard**: http://localhost:3000 — Next.js frontend with terminal
+### Option 1: Docker Compose (recommended)
+
+Requires Docker with the Compose v2 plugin. Ports 3000, 8420, 5432 and 6379 must be free on the host.
+
+`dashboard/` has no committed `package-lock.json`, and the dashboard image runs `npm ci`, which needs one. Generate it first (in a Node container, so the host needs no Node):
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/dashboard":/app -w /app \
+  node:20-alpine npm install --package-lock-only --no-audit --no-fund
+
+docker compose up -d   # Compose v1: docker-compose up -d
+```
+
+The stack starts four services:
+- **Dashboard**: http://localhost:3000 — Next.js static export served by nginx
 - **API**: http://localhost:8420 — FastAPI backend with Swagger docs at /docs
 - **PostgreSQL**: localhost:5432 — persistent storage
 - **Redis**: localhost:6379 — job scheduling and caching
 
-**Prerequisites:** Docker + Docker Compose, or Python 3.12+ and Node.js 20+ for local dev.
+Check it with `curl http://localhost:8420/health`. Stop it with `docker compose down`.
 
-**Environment Variables:**
+Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; all three are optional for a local run (`DEVIN_API_KEY` is only needed for calls to the Devin API). It sets `DATABASE_URL` and `REDIS_URL` itself.
+
+### Option 2: Local development
+
+Requires Python 3.12+ (with `venv`; on Debian/Ubuntu `sudo apt install python3-venv`), Node.js 20+ and `make`. PostgreSQL and Redis are not needed to start the API and dashboard locally.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+(cd dashboard && npm install)
+
+make dev
+```
+
+This runs the API on http://localhost:8420 (Swagger at /docs) and the Next.js dev server on http://localhost:3000.
+
+**Environment Variables** (all optional for local dev; the values below are the built-in defaults from `src/config.py`, except `DEVIN_API_KEY`, which defaults to empty):
 ```bash
 DEVIN_API_KEY=your-devin-api-key    # From app.devin.ai
-JWT_SECRET_KEY=change-in-production  # JWT signing secret
+JWT_SECRET_KEY=change-me-in-production  # JWT signing secret
 DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
 REDIS_URL=redis://localhost:6379/0
 ```
@@ -440,8 +464,9 @@ devinclaw-federal/
 ## Development
 
 ```bash
-# Install dependencies
+# Install dependencies (inside the virtualenv from Quick Start, Option 2)
 pip install -e ".[dev]"
+(cd dashboard && npm install)
 
 # Run API server
 make dev-api
@@ -452,18 +477,20 @@ make dev-dashboard
 # Run both
 make dev
 
-# Run tests
-make test
+# Validate skills, playbooks and repo structure
+bash scripts/smoke_test.sh
 
 # Lint
-make lint
+ruff check src/
 
-# Build Docker images
+# Build Docker images (needs dashboard/package-lock.json, see Quick Start, Option 1)
 make build
 
-# Deploy with Docker Compose
+# Deploy with Docker Compose (runs docker-compose up -d)
 make deploy
 ```
+
+`make test` and `make lint` point at a `tests/` directory that does not exist yet, so both fail as written; use the smoke test and `ruff check src/` above until it does.
 
 ---
 
