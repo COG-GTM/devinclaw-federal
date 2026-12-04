@@ -137,7 +137,7 @@ The stack starts four services:
 - **PostgreSQL**: localhost:5432 — persistent storage
 - **Redis**: localhost:6379 — job scheduling and caching
 
-Check it with `curl http://localhost:8420/health` (API) and `curl -I http://localhost:3000/` (dashboard). Stop it with `docker compose down`.
+Check it with `curl http://localhost:8420/health` (API) and `curl -I http://localhost:3000/` (dashboard). Stop it with `docker compose down` (v1: `docker-compose down`).
 
 Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from your shell or a `.env` file next to `docker-compose.yml`; `DEVIN_API_KEY` is only needed for calls to the Devin API. Without `JWT_SECRET_KEY` the API signs tokens with the public default `change-me-in-production`, so set your own (for example `export JWT_SECRET_KEY="$(openssl rand -hex 32)"`) before starting anything other than a throwaway local run. It sets `DATABASE_URL` and `REDIS_URL` itself.
 
@@ -145,8 +145,17 @@ Compose reads `JWT_SECRET_KEY`, `DEVIN_API_KEY` and `DEVIN_API_BASE_URL` from yo
 
 Requires Python 3.12+ (with `venv`; on Debian/Ubuntu `sudo apt install python3-venv`), Node.js 20+ and `make`. PostgreSQL and Redis are not needed to start the API and dashboard locally.
 
+**Environment Variables** (optional for local dev; export them in the shell that runs `make dev`, before starting it). `DATABASE_URL` and `REDIS_URL` show the built-in defaults from `src/config.py`; `DEVIN_API_KEY` defaults to empty and `JWT_SECRET_KEY` to the public `change-me-in-production`, so set your own signing key:
+```bash
+export DEVIN_API_KEY=your-devin-api-key           # From app.devin.ai
+export JWT_SECRET_KEY="$(openssl rand -hex 32)"   # JWT signing secret
+export DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
+export REDIS_URL=redis://localhost:6379/0
+```
+
 ```bash
 python3 -m venv .venv
+echo '*' > .venv/.gitignore   # keep the venv out of git (.gitignore doesn't list it)
 source .venv/bin/activate
 pip install -e ".[dev]"
 (cd dashboard && npm install)
@@ -155,14 +164,6 @@ make dev
 ```
 
 This runs the API on http://localhost:8420 (Swagger at /docs) and the Next.js dev server on http://localhost:3000.
-
-**Environment Variables** (optional for local dev; export them in the shell that runs `make dev`). `DATABASE_URL` and `REDIS_URL` show the built-in defaults from `src/config.py`; `DEVIN_API_KEY` defaults to empty and `JWT_SECRET_KEY` to the public `change-me-in-production`, so set your own signing key:
-```bash
-export DEVIN_API_KEY=your-devin-api-key           # From app.devin.ai
-export JWT_SECRET_KEY="$(openssl rand -hex 32)"   # JWT signing secret
-export DATABASE_URL=postgresql+asyncpg://devinclaw:devinclaw@localhost:5432/devinclaw
-export REDIS_URL=redis://localhost:6379/0
-```
 
 ---
 
